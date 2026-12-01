@@ -596,6 +596,11 @@ h1.station {
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--board-delay); font-weight: 500;
 }
+/* Live-data health note on the board's as-of line (ADR-0007) — the board's
+   counterpart of the service page's .service-notice: same amber, same AAA
+   pair. Empty notes (the normal, healthy case) leave no gap in the flex row. */
+.as-of .notice { color: var(--board-delay); font-weight: 500; }
+.as-of .stale:empty, .as-of .notice:empty { display: none; }
 
 /* Board = a responsive <ol> of service cards. Semantics are a real list (each
    service is one item), which keeps screen readers happy on every platform -

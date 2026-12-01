@@ -15,6 +15,7 @@
 import { fmtClock, fmtDurationMin, fmtTime } from '../lib/format';
 import { recordServiceVisit } from '../lib/history';
 import { esc, platformChip } from '../lib/html';
+import { liveStatusNoticeFor } from '../lib/live-status';
 import { onStationCrsReady, stationCrs, stationLabel, stationNameByCrs } from '../lib/station-codes';
 import { parseUKTime } from '../lib/uk-time';
 import type { CallingPoint, Platform, ServiceDetail, ServiceDetailResponse } from '../lib/types';
@@ -262,18 +263,10 @@ export function statusChip(d: ServiceDetail, boardIdx = 0): string {
 }
 
 /** A one-sentence warning when RTT reports its live data as impaired for this
- *  response, else null. The service's own state comes first: schedule-only is
- *  the strongest statement (every time is just the timetable); an impaired
- *  national feed makes every expected time suspect but says nothing about
- *  this service in particular. Exported for the regression tests. */
+ *  service, else null — the shared builder (src/lib/live-status.ts) with the
+ *  service as its subject (ADR-0007). Exported for the regression tests. */
 export function liveStatusNotice(d: ServiceDetail): string | null {
-  const s = d.liveStatus;
-  if (!s) return null;
-  if (s.core === 'schedule-only') return 'No live data for this service — showing scheduled times only.';
-  if (s.core === 'degraded') return 'Live data is degraded — expected times may be unreliable.';
-  if (s.networkRail === 'none') return 'Live data is unavailable — expected times may be unreliable.';
-  if (s.networkRail === 'limited') return 'Live data is limited — expected times may be unreliable.';
-  return null;
+  return liveStatusNoticeFor(d.liveStatus, 'this service');
 }
 
 /** The origin's departure status: past (Departed on time / Departed at HH:MM)

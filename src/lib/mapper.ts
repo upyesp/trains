@@ -31,7 +31,9 @@ export function mapLocationLineUp(
     .filter((s): s is Service => s !== null)
     .sort((a, b) => Date.parse(a.scheduledTime) - Date.parse(b.scheduledTime));
 
-  return { station, kind, services };
+  // RTT's pipeline health rides on this response exactly as on the service
+  // response (ADR-0007): a top-level sibling of `services`, carried when sent.
+  return { station, kind, services, ...liveStatusFrom(response.systemStatus) };
 }
 
 function mapService(service: RTTService, kind: BoardKind): Service | null {
@@ -212,9 +214,9 @@ const FEED_STATE: Record<NonNullable<RTTSystemStatus['realtimeNetworkRail']>, Li
   REALTIME_DATA_NONE: 'none',
 };
 
-/** RTT's pipeline health (`systemStatus`, a top-level sibling of `service`)
- *  -> our `liveStatus`. Each side defaults to OK when RTT omits it (the spec's
- *  default); the whole field is absent when RTT sends no status at all. */
+/** RTT's pipeline health (`systemStatus`, a top-level sibling of `services` /
+ *  `service`) -> our `liveStatus`. Each side defaults to OK when RTT omits it
+ *  (the spec's default); the whole field is absent when RTT sends no status. */
 function liveStatusFrom(status: RTTSystemStatus | undefined): { liveStatus: LiveStatus } | Record<string, never> {
   if (!status) return {};
   const core = status.rttCore ? (CORE_STATE[status.rttCore] ?? 'degraded') : 'ok';

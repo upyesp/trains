@@ -387,6 +387,24 @@ describe('mapLocationLineUp', () => {
     });
   });
 
+  describe('live-data health (RTT systemStatus → liveStatus, ADR-0007)', () => {
+    const boardWith = (systemStatus: RTTLocationResponse['systemStatus']) =>
+      mapLocationLineUp({ services: [service({ id: 'L1' })], systemStatus }, 'WAT', 'departures');
+
+    it('is absent when RTT sends no systemStatus (its documented default is OK)', () => {
+      expect('liveStatus' in mapLocationLineUp({ services: [] }, 'WAT', 'departures')).toBe(false);
+    });
+
+    it('rides on the board exactly as on the service detail', () => {
+      expect(boardWith({ rttCore: 'SCHEDULE_ONLY' }).liveStatus).toEqual({ core: 'schedule-only', networkRail: 'ok' });
+      expect(boardWith({ realtimeNetworkRail: 'REALTIME_DATA_NONE' }).liveStatus).toEqual({
+        core: 'ok',
+        networkRail: 'none',
+      });
+      expect(boardWith({ rttCore: 'SOMETHING_NEW' as never }).liveStatus).toEqual({ core: 'degraded', networkRail: 'ok' });
+    });
+  });
+
   describe('empty board', () => {
     it('returns an empty services array for a 204-style empty response', () => {
       expect(mapLocationLineUp({ services: [] }, 'WAT', 'departures')).toEqual({

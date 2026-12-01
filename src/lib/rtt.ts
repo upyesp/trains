@@ -107,9 +107,12 @@ export interface RTTService {
   destination: RTTLocationPair[];
 }
 
-/** Response of GET /gb-nr/location (narrowed). An upstream `204` maps to `{ services: [] }`. */
+/** Response of GET /gb-nr/location (narrowed). An upstream `204` maps to
+ *  `{ services: [] }`. `systemStatus` rides on this response too — a top-level
+ *  sibling of `services`, exactly as on the service response. */
 export interface RTTLocationResponse {
   services?: RTTService[];
+  systemStatus?: RTTSystemStatus;
 }
 
 /** One location in a service's full run (an item of RTT `NetworkRailServiceLocations`). */
@@ -128,8 +131,8 @@ export interface RTTServiceDetail {
 }
 
 /** Health of RTT's realtime pipeline, sent alongside every response (RTT
- *  `SystemStatus` — a TOP-LEVEL sibling of `service`/`services`, not part of the
- *  service). Both sides default to `OK` in the spec. */
+ *  `SystemStatus` — a TOP-LEVEL sibling of `services`/`service`, not part of
+ *  either). Both sides default to `OK` in the spec. */
 export interface RTTSystemStatus {
   /** State of RTT's core for this response. `SCHEDULE_ONLY` = the timetable
    *  with no realtime behind it; `REALTIME_DEGRADED` = realtime processing impaired. */

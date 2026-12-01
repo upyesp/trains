@@ -99,9 +99,9 @@ export interface CallingPoint {
   cancelled: boolean;
 }
 
-/** Health of the upstream live data, as reported by RTT alongside a service
- *  (`systemStatus`). Absent when RTT sends none — the spec defaults both sides
- *  to OK, so "absent" means "healthy". */
+/** Health of the upstream live data, as reported by RTT alongside a service or
+ *  board response (`systemStatus`). Absent when RTT sends none — the spec
+ *  defaults both sides to OK, so "absent" means "healthy". */
 export interface LiveStatus {
   /** RTT's core for this response. `schedule-only` = the timetable with no
    *  realtime behind it (every expected time is just the schedule);
@@ -151,6 +151,10 @@ export interface Board {
   station: string;
   kind: BoardKind;
   services: Service[];
+  /** Health of the upstream live data (RTT `systemStatus` on the location
+   *  response), when reported — the board-level counterpart of
+   *  `ServiceDetail.liveStatus` (ADR-0007). Cached with the board it describes. */
+  liveStatus?: LiveStatus;
 }
 
 /**

@@ -83,13 +83,37 @@ Two separate causes:
   lateness, now labelled with its station.
 - The chip no longer summarises the destination for mid-run readers; that
   figure remains on the destination's stop card, as it always did.
-- `statusChip` and `liveStatusNotice` are exported pure builders under test;
+- `statusChip` (service-client) and the shared `liveStatusNoticeFor`
+  (`src/lib/live-status.ts`) are exported pure builders under test;
   `statusChip` takes the board index.
 - The 2026-12-01 failure mode — a confident stale forecast with healthy
   flags — remains undetectable from RTT's response alone. The report to RTT
   is the remedy for that, and the research doc records the evidence. A second
   source (Darwin) would be the structural fix and is out of scope (ADR-0001
   chose RTT).
-- The board page does not consume `systemStatus` yet; the field is typed only
-  on the service detail response. The same sentence could be added to its
-  stale-note line if degraded states are ever seen in practice.
+- The board page consumes `systemStatus` too — see the amendment below.
+
+## Amendment (2026-12-01): the board page
+
+Shipped the same day, once the Worker deploy confirmed RTT sends
+`systemStatus` on the location (board) response exactly as on the service
+response. The decision above extends to the board unchanged in substance:
+
+- `Board.liveStatus` is mapped from the location response's `systemStatus`
+  (same fail-safe mapping) and is cached with the board it describes, so a
+  board served stale-while-error carries the health of the moment it was
+  fetched — which is the honest thing to say about it.
+- The board's as-of line gains a note **beside** the stale note, not inside
+  it. The stale note is `role="status"` — AT announces its changes by
+  itself — so a notice placed there would be spoken twice, once by the region
+  and once in the first-load confirmation. The two notes are independent: a
+  board cached while the feed was degraded is both old and suspect, and says
+  both.
+- The sentence is the shared builder's with the board as its subject: "No
+  live data for this board — showing scheduled times only." / "Live data is
+  degraded / unavailable / limited — expected times may be unreliable."
+- Announcement discipline is the service page's: the first-load confirmation
+  carries the notice; a mid-session degradation is announced once, on its
+  rising edge, and re-arms after a recovery; routine ticks are silent.
+- The sentence builder moved from the service client to
+  `src/lib/live-status.ts` (pure core), so both pages read the same.

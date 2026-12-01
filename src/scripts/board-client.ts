@@ -14,10 +14,12 @@
 import { boardRowsHtml, describeChanges, sameKey } from '../lib/board-html';
 import { diffBoards } from '../lib/diff';
 import { fmtClock, fmtClockSeconds, fmtTime } from '../lib/format';
+import { liveStatusNoticeFor } from '../lib/live-status';
 import type {
   Board,
   BoardKind,
   BoardResponse,
+  LiveStatus,
   MeaningfulChange,
   Platform,
   Service,
@@ -54,6 +56,9 @@ interface Elements {
   body: HTMLOListElement;
   asOf: HTMLElement;
   staleNote: HTMLElement;
+  /** Live-data health note beside the stale note (ADR-0007). Optional so an
+   *  older shell without it still boots the board. */
+  liveNote: HTMLElement | null;
   announcer: HTMLElement;
   clock: HTMLElement;
   tablist: HTMLElement;
@@ -101,6 +106,7 @@ export function initBoard(root: HTMLElement): void {
   const body = root.querySelector<HTMLOListElement>('#board-body');
   const asOf = document.getElementById('as-of');
   const staleNote = document.getElementById('stale-note');
+  const liveNote = document.getElementById('live-note');
   const announcer = document.getElementById('announcer');
   const clock = document.getElementById('clock');
   const tablist = document.getElementById('tablist');
@@ -110,7 +116,7 @@ export function initBoard(root: HTMLElement): void {
 
   const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
   const filterInput = document.getElementById('calls-input') as HTMLInputElement | null;
-  const els: Elements = { body, asOf, staleNote, announcer, clock, tablist, tabs, filterInput };
+  const els: Elements = { body, asOf, staleNote, liveNote, announcer, clock, tablist, tabs, filterInput };
   const stationName = stationNameEl?.textContent ?? crs;
 
   const state: State = {
@@ -134,6 +140,9 @@ export function initBoard(root: HTMLElement): void {
   // the board recovers).
   let loadAnnounced = false;
   let wasError = false;
+  // The live-data notice last SHOWN (ADR-0007): a change to a new non-empty
+  // notice is the rising edge of a degraded feed, announced once.
+  let lastLiveNotice: string | null = null;
 
   function render(board: Board): void {
     // Focus-preserving + change-skipping: an identical tick leaves the DOM
@@ -149,12 +158,17 @@ export function initBoard(root: HTMLElement): void {
     );
   }
 
-  function setAsAt(epochMs: number, stale: boolean): void {
+  function setAsAt(epochMs: number, stale: boolean, live?: LiveStatus): void {
     state.asAtMs = epochMs;
     els.asOf.textContent = `As of ${fmtClock(epochMs)}`;
     els.staleNote.textContent = stale
       ? `Couldn\u2019t reach live data — showing the board from ${fmtClock(epochMs)}.`
       : '';
+    // Independent of the stale note (ADR-0007): a board cached while the feed
+    // was degraded is both old AND suspect, and says both. The stale note is
+    // role=status (AT announces its changes itself); this one is not, so the
+    // announcement discipline below is the single source of speech for it.
+    if (els.liveNote) els.liveNote.textContent = liveStatusNoticeFor(live, 'this board') ?? '';
   }
 
   function announce(messages: string[]): void {
@@ -204,8 +218,24 @@ export function initBoard(root: HTMLElement): void {
       }
       render(resp.board);
       updateBoardLabel();
-      setAsAt(resp.asAt, resp.stale);
+      setAsAt(resp.asAt, resp.stale, resp.board.liveStatus);
       state.prev = resp.board;
+      // Live-data health (ADR-0007): the FIRST load carries the warning in its
+      // one-shot confirmation — it changes how every expected time on the
+      // board reads. Later, a feed that DEGRADES mid-session gets one warning
+      // on its rising edge (ADR-0002: meaningful events only); a feed that
+      // recovers is shown, not announced; routine ticks stay silent.
+      const notice = liveStatusNoticeFor(resp.board.liveStatus, 'this board');
+      if (!loadAnnounced) {
+        loadAnnounced = true;
+        const noun = state.kind === 'arrivals' ? 'arrival' : 'departure';
+        messages.unshift(
+          `Live board loaded — ${countPhrase(resp.board.services.length, noun)}.${notice ? ` ${notice}` : ''}`,
+        );
+      } else if (notice && notice !== lastLiveNotice) {
+        messages.push(notice);
+      }
+      lastLiveNotice = notice;
       announce(messages);
       if (filterRestorePending && state.callsAt) {
         const fname = els.filterInput?.value.trim();
@@ -217,10 +247,13 @@ export function initBoard(root: HTMLElement): void {
       }
     } else if (state.prev && state.asAtMs !== null) {
       // Worker unreachable but we have a prior board - keep it, mark stale.
-      setAsAt(state.asAtMs, true);
+      // The health note stays with it: the board still describes that feed.
+      setAsAt(state.asAtMs, true, state.prev.liveStatus);
     } else {
       renderKeepingFocus(els.body, ERROR_ROW);
       els.staleNote.textContent = '';
+      if (els.liveNote) els.liveNote.textContent = '';
+      lastLiveNotice = null;
       if (!wasError) {
         wasError = true;
         announce(["Couldn't load the live board — we'll keep trying."]);
