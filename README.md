@@ -30,13 +30,27 @@ client/DOM and Worker/no-DOM projects), `test`.
 
 ## Deploy
 
-The site auto-deploys to GitHub Pages on push to `main` via
-[`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml).
+A deploy has two halves (ADR-0003), both automatic on push to `main`:
 
-**One-time setup** (repo → Settings → Pages): set **Source = GitHub Actions**. The custom
-domain `www.viptrains.org.uk` is declared in [`public/CNAME`](./public/CNAME) and copied into
-the build output; `public/.nojekyll` disables Jekyll so the `/_astro/` assets ship intact.
+- **Pages (the frontend)** — [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)
+  builds and publishes the site on every push. **One-time setup** (repo → Settings → Pages):
+  set **Source = GitHub Actions**. The custom domain `www.viptrains.org.uk` is declared in
+  [`public/CNAME`](./public/CNAME) and copied into the build output; `public/.nojekyll`
+  disables Jekyll so the `/_astro/` assets ship intact. No secret is needed — the frontend
+  only knows the Worker's public URL.
+- **The Worker (the RTT proxy)** — [`.github/workflows/worker-deploy.yml`](./.github/workflows/worker-deploy.yml)
+  runs `wrangler deploy` when a push touches the Worker's inputs (`worker/`, `src/worker/`,
+  `src/lib/`, `wrangler.toml`, `package*.json`), after typechecking and testing the code it
+  bundles (ADR-0008). It authenticates with the repository secret `CLOUDFLARE_API_TOKEN`, a
+  Cloudflare Account API token (the *Edit Cloudflare Workers* template). Without that secret
+  the job fails loudly — it never silently skips.
 
-No secret is needed for the Pages build — the frontend only knows the Worker's public URL.
-The RTT refresh token is a Cloudflare Worker secret (`RTT_TOKEN`); see
-[ADR-0004](./docs/adr/0004-rtt-ng-api-data-rtt-io-bearer.md).
+Secrets live in two places. **GitHub Actions:** `CLOUDFLARE_API_TOKEN`. **Cloudflare**
+(`npx wrangler secret put <NAME>` — set once, preserved by every deploy): `RTT_TOKEN`
+(see [ADR-0004](./docs/adr/0004-rtt-ng-api-data-rtt-io-bearer.md)), `RESEND_API_KEY` and
+`CONTACT_TO` (the contact form, see [`wrangler.toml`](./wrangler.toml)).
+
+**Manual Worker deploy** (a hotfix, or a checkout without the secret): `npm run worker:deploy`
+with `CLOUDFLARE_API_TOKEN` exported, or after `npx wrangler login`. Verify either route with
+`npx wrangler versions list --name trains-api`, then check the live DTO carries the field you
+shipped, e.g. `curl 'https://trains-api.upyesp.workers.dev/service?id=<id>'`.

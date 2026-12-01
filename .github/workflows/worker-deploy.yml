@@ -1,0 +1,53 @@
+name: Deploy Worker
+
+# The Cloudflare Worker half of a deploy (ADR-0003 / ADR-0008). GitHub Pages
+# ships from deploy.yml on every push; the Worker only changes when its own
+# inputs do, so this workflow is path-filtered — an identical `wrangler deploy`
+# still creates a new Worker version, and the version history should mean "the
+# Worker changed". The list below is the Worker's input set: entry + handlers,
+# the pure core it bundles, its config, and its (bundled) dependencies.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - 'src/worker/**'
+      - 'src/lib/**'
+      - 'wrangler.toml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/worker-deploy.yml'
+  workflow_dispatch:
+
+# Read the repo; the deploy authenticates with the token, not with OIDC.
+permissions:
+  contents: read
+
+# Never two Worker deploys at once; a superseded push waits its turn rather
+# than being cancelled mid-upload.
+concurrency:
+  group: worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Stand on its own: the Pages job typechecks on every push, but a
+      # path-filtered job may be the only one that runs for a given push.
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test (code the Worker bundles)
+        run: npx vitest run src/lib src/worker
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # An identifier, not a credential (it appears in dashboard URLs).
+          CLOUDFLARE_ACCOUNT_ID: b36e13b6267b2e56d053f085d7982d7e
+        run: npx wrangler deploy
