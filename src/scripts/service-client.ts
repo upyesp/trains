@@ -72,11 +72,14 @@ function fmtDuration(isoStart: string, isoEnd: string): string {
   return fmtDurationMin(Math.round(ms / 60_000));
 }
 
+/** Lateness at a stop, in minutes, on the same element as its displayed
+ *  timetable time: the recorded departure once the train has left (the stop
+ *  cards' "Departed"), else its recorded arrival while it sits there (or at
+ *  the destination, which only arrives), else the forecast. The recorded
+ *  actual always beats the forecast. 0 when the times are unusable. */
 function delayMinutesAt(p: CallingPoint): number {
-  // Lateness on ARRIVAL at the final stop: the recorded actual (once passed)
-  // beats the forecast.
   const sched = parseUKTime(p.scheduledTime);
-  const exp = parseUKTime(p.actualArrival ?? p.expectedTime);
+  const exp = parseUKTime(p.actualDeparture ?? p.actualArrival ?? p.expectedTime);
   if (Number.isNaN(sched) || Number.isNaN(exp)) return 0;
   return Math.round((exp - sched) / 60_000);
 }
@@ -233,15 +236,44 @@ function trackWrap(cls: string, inner: string, hidden = false): string {
     + `<div class="train-v" aria-hidden="true">${TRAIN_V_SVG}</div></div>`;
 }
 
-function statusChip(d: ServiceDetail): string {
+/** The headline delay chip — "+N min at <station>"; empty when on time or
+ *  early. WHERE it is measured follows the page's anchor (ADR-0007): searched
+ *  from a mid-run station (`from=WSB`), it is the lateness at THAT station —
+ *  the figure the station's own board shows and the one that user boards by.
+ *  It used to be the destination's arrival lateness, which shrinks with every
+ *  minute of recovery the forecast assumes: on 2026-12-01 a train 36 min late
+ *  at Westbury (National Rail) showed "+4" because Paignton was forecast to
+ *  claw it back. From the origin it stays the destination's arrival lateness —
+ *  the origin's own departure lateness is 0 until the train leaves and mere
+ *  history afterwards. Either way the recorded actual beats the forecast
+ *  (delayMinutesAt). */
+export function statusChip(d: ServiceDetail, boardIdx = 0): string {
   if (d.cancelled) return `<span class="chip cancel">Cancelled</span>`;
-  // Headline delay = the lateness on arrival at the final stop.
   const last = d.points[d.points.length - 1];
-  if (last && !last.cancelled) {
-    const mins = delayMinutesAt(last);
-    if (mins > 0) return `<span class="chip delay">+${mins} min</span>`;
+  // A cancelled boarding stop says nothing about the user's journey, so it
+  // falls back to the destination like the origin does.
+  const board = boardIdx > 0 ? d.points[boardIdx] : undefined;
+  const anchor = board && !board.cancelled ? board : last;
+  if (anchor && !anchor.cancelled) {
+    const mins = delayMinutesAt(anchor);
+    if (mins > 0) return `<span class="chip delay">+${mins} min at ${esc(anchor.station)}</span>`;
   }
   return '';
+}
+
+/** A one-sentence warning when RTT reports its live data as impaired for this
+ *  response, else null. The service's own state comes first: schedule-only is
+ *  the strongest statement (every time is just the timetable); an impaired
+ *  national feed makes every expected time suspect but says nothing about
+ *  this service in particular. Exported for the regression tests. */
+export function liveStatusNotice(d: ServiceDetail): string | null {
+  const s = d.liveStatus;
+  if (!s) return null;
+  if (s.core === 'schedule-only') return 'No live data for this service — showing scheduled times only.';
+  if (s.core === 'degraded') return 'Live data is degraded — expected times may be unreliable.';
+  if (s.networkRail === 'none') return 'Live data is unavailable — expected times may be unreliable.';
+  if (s.networkRail === 'limited') return 'Live data is limited — expected times may be unreliable.';
+  return null;
 }
 
 /** The origin's departure status: past (Departed on time / Departed at HH:MM)
@@ -364,7 +396,8 @@ function headerHtml(d: ServiceDetail, boardIdx: number): string {
   // Journey summary first, the operator last — the same order as the board rows.
   const sub = [journey + route, stops, coaches, d.operator].filter(Boolean).map(esc).join(' · ');
   const date = d.points[0] ? fmtDate(d.points[0].scheduledTime) : '';
-  const chip = statusChip(d);
+  const chip = statusChip(d, boardIdx);
+  const notice = liveStatusNotice(d);
   const status = serviceStatus(d);
   const next = nextStop(d);
   const last = d.points[d.points.length - 1];
@@ -407,6 +440,7 @@ function headerHtml(d: ServiceDetail, boardIdx: number): string {
     <h1 class="service-title" id="service-title">${title}</h1>
     <h2 class="stops-title visually-hidden" id="stops-title">Calling Points</h2>
     ${status ? `<p class="service-sub">Status${boardIdx > 0 ? ` (from ${esc(d.origin)})` : ''}: ${status}${completionSuffix}</p>` : ''}
+    ${notice ? `<p class="service-notice">${esc(notice)}</p>` : ''}
     ${next ? `<p class="service-sub">Next stop: ${esc(stationLabel(next.station))}${next.noReport ? ' — no live data' : `, expected ${fmtTime(next.expectedTime)}`}</p>` : ''}
     <div class="share-row">
       <button type="button" class="share-btn">Share this train${shareIconHtml()}</button>
@@ -478,9 +512,11 @@ export function initServiceDetail(root: HTMLElement): void {
   }
 
   // Announcement state: confirm the FIRST successful load, stay silent on
-  // routine ticks, announce only the RISING edge of an outage.
+  // routine ticks, announce only the RISING edge of an outage or of the live
+  // data degrading.
   let loadAnnounced = false;
   let wasError = false;
+  let lastLiveNotice: string | null = null;
 
   const state: State = {
     id,
@@ -1032,12 +1068,21 @@ export function initServiceDetail(root: HTMLElement): void {
       setAsAt(resp.asAt, resp.stale);
       state.prev = resp.detail;
       // First successful load: one polite confirmation with the stop count so
-      // screen-reader users know the page has content (routine ticks silent).
+      // screen-reader users know the page has content (routine ticks silent),
+      // carrying the live-data warning when there is one — it changes how
+      // every expected time on the page reads. Later, a feed that DEGRADES
+      // mid-session gets one warning on its rising edge (ADR-0002: meaningful
+      // events only); a feed that recovers is simply shown, not announced.
+      const notice = liveStatusNotice(resp.detail);
       if (!loadAnnounced) {
         loadAnnounced = true;
         const n = resp.detail.points.length;
-        announceDetail(`Calling points loaded — ${n === 0 ? 'no stops' : `${n} ${n === 1 ? 'stop' : 'stops'}`}.`);
+        const count = n === 0 ? 'no stops' : `${n} ${n === 1 ? 'stop' : 'stops'}`;
+        announceDetail(`Calling points loaded — ${count}.${notice ? ` ${notice}` : ''}`);
+      } else if (notice && notice !== lastLiveNotice) {
+        announceDetail(notice);
       }
+      lastLiveNotice = notice;
       // Record the visit to History once (the first successful load) — never
       // on the 30s refreshes, so visitedAt reflects when the page was opened.
       // The entry anchors on the searched-from station when there is one, so

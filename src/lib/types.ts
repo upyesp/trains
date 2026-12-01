@@ -88,10 +88,28 @@ export interface CallingPoint {
    *  With no forecast, estimate, or actual either, the expected time is just the
    *  timetable — the UI must NOT present it as "on time". */
   noReport?: boolean;
+  /** RTT's own lateness figure for this stop's displayed time, in minutes
+   *  (`realtimeAdvertisedLateness`). Only present once the train has reported
+   *  here — RTT leaves it null without an actual — so it never describes a
+   *  forecast; 0 = on time. */
+  latenessMins?: number;
   /** Platform at this stop, or null when not announced. */
   platform: Platform | null;
   /** True when THIS stop is cancelled (RTT `displayAs === 'CANCELLED'`). */
   cancelled: boolean;
+}
+
+/** Health of the upstream live data, as reported by RTT alongside a service
+ *  (`systemStatus`). Absent when RTT sends none — the spec defaults both sides
+ *  to OK, so "absent" means "healthy". */
+export interface LiveStatus {
+  /** RTT's core for this response. `schedule-only` = the timetable with no
+   *  realtime behind it (every expected time is just the schedule);
+   *  `degraded` = realtime processing is impaired. */
+  core: 'ok' | 'degraded' | 'schedule-only';
+  /** The Network Rail realtime feed RTT ingests. `limited`/`none` = the
+   *  national feed is impaired, so every expected time is suspect. */
+  networkRail: 'ok' | 'limited' | 'none';
 }
 
 /** A single train run with its full public calling pattern. */
@@ -110,6 +128,8 @@ export interface ServiceDetail {
   cancelled: boolean;
   /** Ordered calling points (origin first). Public stops only. */
   points: CallingPoint[];
+  /** Health of the upstream live data (RTT `systemStatus`), when reported. */
+  liveStatus?: LiveStatus;
 }
 
 /**

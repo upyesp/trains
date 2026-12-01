@@ -27,6 +27,10 @@ export interface RTTTemporalData {
   realtimeNoReport?: boolean;
   /** Recorded actual time. */
   realtimeActual?: string;
+  /** RTT's own lateness figure for this element, in minutes. Null unless both
+   *  `realtimeActual` and `scheduleAdvertised` are populated (spec) — it only
+   *  exists once the train has reported here, so it never describes a forecast. */
+  realtimeAdvertisedLateness?: number | null;
   /** True when THIS temporal element is cancelled (per-leg). */
   isCancelled?: boolean;
 }
@@ -123,7 +127,19 @@ export interface RTTServiceDetail {
   destination?: RTTLocationPair[];
 }
 
+/** Health of RTT's realtime pipeline, sent alongside every response (RTT
+ *  `SystemStatus` — a TOP-LEVEL sibling of `service`/`services`, not part of the
+ *  service). Both sides default to `OK` in the spec. */
+export interface RTTSystemStatus {
+  /** State of RTT's core for this response. `SCHEDULE_ONLY` = the timetable
+   *  with no realtime behind it; `REALTIME_DEGRADED` = realtime processing impaired. */
+  rttCore?: 'OK' | 'REALTIME_DEGRADED' | 'SCHEDULE_ONLY';
+  /** State of the Network Rail realtime feed RTT ingests (system-wide). */
+  realtimeNetworkRail?: 'OK' | 'REALTIME_DATA_LIMITED' | 'REALTIME_DATA_NONE';
+}
+
 /** Response of GET /gb-nr/service (narrowed). An upstream `404` means not found. */
 export interface RTTServiceDetailResponse {
   service?: RTTServiceDetail;
+  systemStatus?: RTTSystemStatus;
 }

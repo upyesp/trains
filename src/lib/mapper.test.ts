@@ -586,6 +586,70 @@ describe('mapServiceDetail', () => {
     expect(detail.points[0]!.expectedTime).toBe(D('08:11'));
   });
 
+  describe('live-data health (RTT systemStatus → liveStatus)', () => {
+    const detailWith = (systemStatus: RTTServiceDetailResponse['systemStatus']) =>
+      mapServiceDetail(
+        {
+          service: {
+            scheduleMetadata: { uniqueIdentity: 'x', operator: { name: 'SWR' } },
+            locations: [stop({ temporalData: { displayAs: 'CALL', departure: { scheduleAdvertised: D('08:03') } } })],
+          },
+          systemStatus,
+        },
+        'x',
+      );
+
+    it('is absent when RTT sends no systemStatus (its documented default is OK)', () => {
+      const detail = mapServiceDetail(
+        { service: { scheduleMetadata: { uniqueIdentity: 'x', operator: { name: 'SWR' } }, locations: [] } },
+        'x',
+      );
+      expect('liveStatus' in detail).toBe(false);
+    });
+
+    it('maps each side; an omitted side is ok', () => {
+      expect(detailWith({ rttCore: 'SCHEDULE_ONLY' }).liveStatus).toEqual({ core: 'schedule-only', networkRail: 'ok' });
+      expect(detailWith({ rttCore: 'REALTIME_DEGRADED', realtimeNetworkRail: 'REALTIME_DATA_NONE' }).liveStatus).toEqual({
+        core: 'degraded',
+        networkRail: 'none',
+      });
+      expect(detailWith({ realtimeNetworkRail: 'REALTIME_DATA_LIMITED' }).liveStatus).toEqual({ core: 'ok', networkRail: 'limited' });
+    });
+
+    it('maps a value RTT adds later to the mildest impaired state, never to ok', () => {
+      expect(detailWith({ rttCore: 'SOMETHING_NEW' as never }).liveStatus).toEqual({ core: 'degraded', networkRail: 'ok' });
+      expect(detailWith({ realtimeNetworkRail: 'SOMETHING_NEW' as never }).liveStatus).toEqual({ core: 'ok', networkRail: 'limited' });
+    });
+  });
+
+  describe('latenessMins (RTT realtimeAdvertisedLateness)', () => {
+    it('is carried from the DISPLAYED element (the departure), and only when present', () => {
+      const detail = mapServiceDetail(
+        {
+          service: {
+            scheduleMetadata: { uniqueIdentity: 'x', operator: { name: 'SWR' } },
+            locations: [
+              stop({
+                station: 'Reported',
+                temporalData: {
+                  displayAs: 'CALL',
+                  arrival: { scheduleAdvertised: D('08:02'), realtimeActual: D('08:12'), realtimeAdvertisedLateness: 10 },
+                  departure: { scheduleAdvertised: D('08:03'), realtimeActual: D('08:14'), realtimeAdvertisedLateness: 11 },
+                },
+              }),
+              stop({ station: 'Null', temporalData: { displayAs: 'CALL', departure: { scheduleAdvertised: D('08:20'), realtimeAdvertisedLateness: null } } }),
+              stop({ station: 'Absent', temporalData: { displayAs: 'CALL', departure: { scheduleAdvertised: D('08:25') } } }),
+            ],
+          },
+        },
+        'x',
+      );
+      expect(detail.points[0]!.latenessMins).toBe(11);
+      expect('latenessMins' in detail.points[1]!).toBe(false);
+      expect('latenessMins' in detail.points[2]!).toBe(false);
+    });
+  });
+
   it('excludes PASS, DIVERTED, and stops with no displayAs', () => {
     const detail = mapServiceDetail(
       {

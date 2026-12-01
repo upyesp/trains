@@ -132,4 +132,17 @@ implemented and serving real boards (`GET /board/<CRS>` returns mapped services)
 - **History = 14 days** (`historyRestrictToDays: 14`) — irrelevant for live boards; noted for any future historical drill-down.
 - **Rate limits (free tier)** — from `X-RateLimit-*` response headers: **Minute 30 · Hour 750 · Day 9000 · Week 30000.** The 30s per-station cache keeps volume low (a station polled continuously ≈ 2 calls/min); a cache-miss storm across many distinct stations could approach the 30/min ceiling, in which case our existing `429` + `Retry-After` → stale-while-error path protects us. Worth monitoring once public.
 - **API version = `2026-07-25`** (`/api/info` `api_version`). Pinned via the Worker's `RTT_API_VERSION` var to insulate against breaking changes.
+
+---
+
+## 7. Incident note: a confident stale forecast (2026-12-01)
+
+Service `gb-nr:W34788:2026-12-01` (Paddington 09:34 → Paignton), held outside Reading; the reader was on board, having opened the page from Westbury (`from=WSB`). Display consequences are ADR-0007; these are the API facts.
+
+- **Observed.** Six polls, 10:49–11:05 GMT. RTT (`realtimeForecast`) gave Westbury dep 10:57 (+9) and Paignton arr 12:43 (+4) throughout; National Rail (Darwin) gave Westbury dep 11:24:21 (+36½), Paignton 13:07:21 (+28½), status "Late — a problem currently under investigation". The reader confirmed NR matched the train. The RTT figure is exactly "last actual (Reading dep 10:12) + timetable", i.e. a pre-incident forecast that never took the hold into account.
+- **Worker exonerated.** Cache fresh on every hit (`asAt` = request time, `stale: false`, 30 s TTL); the mapper passes `realtimeForecast` through unchanged.
+- **Not `realtimeEstimate`.** The official spec README (`realtimetrains/api-specification`) lists `showEstimateTimeIfNoReport` as enterprise-only, and §6 confirmed the free tier's entitlements are `[]`. So the stale value was in `realtimeForecast` itself — RTT's forecast pipeline, not our field choice. The `?? realtimeEstimate` link in the `expectedTime` chain is unreachable on this tier (harmless; kept for a future tier).
+- **Nothing flags it.** `realtimeNoReport` was false (RTT asserted a valid forecast) and no per-service field says "this forecast is stale". `systemStatus` was not inspected raw (see below) but the response was otherwise healthy. A stale-but-confident forecast is undetectable from RTT's response alone; only a second source (Darwin) or the operator's reports reveal it. Reported to RTT (hello@realtimetrains.com) with id + timestamps.
+- **Schema corrections.** (a) `systemStatus` is a **top-level sibling** of `service`/`services` on every response, not nested in the service. (b) `realtimeAdvertisedLateness` is null unless **both** `realtimeActual` and `scheduleAdvertised` are populated — it is the lateness of a *recorded* time, never of a forecast. Both are now consumed (ADR-0007).
+- **No anonymous access.** `data.rtt.io` returns `401 {"error":"Missing authorization token"}` without a Bearer, including `/api/info`; the public website is login-gated and its app bundle exposes no JSON endpoint. Raw-field verification needs the Worker's secret (`RTT_TOKEN`) — put it in `worker/.dev.vars` for a local `wrangler dev`, never in a client.
 - **`code=<CRS>` works on `/gb-nr/location`** — verified live with `WAT` and `CLJ` (short CRS, namespace implied), returning the full `NetworkRailLocationLineUpObject` lineup as specified.

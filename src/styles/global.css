@@ -781,6 +781,11 @@ h1.service-title {
   letter-spacing: -0.02em; margin: 0 0 8px;
 }
 .service-sub, .service-date { margin: 0 0 4px; color: var(--fg-mute); font-size: .9rem; }
+/* Live-data health notice (RTT reports the service as schedule-only, or its
+   realtime pipeline / the Network Rail feed as impaired): the same amber
+   weight as the stale-while-error note, placed right after the Status line so
+   it is read before any expected time. */
+.service-notice { margin: 0 0 4px; color: var(--board-delay); font-weight: 500; font-size: .9rem; }
 .service-status { margin: 10px 0 0; }
 
 /* The share button's row: it lives BELOW the header's "Next stop" line, not at

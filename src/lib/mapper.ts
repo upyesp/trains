@@ -1,4 +1,4 @@
-import type { Board, BoardKind, CallingPoint, Platform, Service, ServiceDetail } from './types';
+import type { Board, BoardKind, CallingPoint, LiveStatus, Platform, Service, ServiceDetail } from './types';
 import type {
   RTTLocationDisplayAs,
   RTTLocationPair,
@@ -7,6 +7,7 @@ import type {
   RTTService,
   RTTServiceDetailResponse,
   RTTServiceLocationItem,
+  RTTSystemStatus,
   RTTTemporalData,
 } from './rtt';
 
@@ -167,6 +168,9 @@ function callingPointFrom(item: RTTServiceLocationItem): CallingPoint {
   // "Departed" time must be the departure, never the arrival.
   const arrival = item.temporalData?.arrival;
   const departure = item.temporalData?.departure;
+  // RTT's own lateness figure (minutes) for the displayed element; null/absent
+  // until there is an actual to measure, so it is carried only when present.
+  const lateness = t?.realtimeAdvertisedLateness;
   return {
     station: item.location?.description ?? '',
     scheduledTime,
@@ -177,6 +181,7 @@ function callingPointFrom(item: RTTServiceLocationItem): CallingPoint {
     // The no-report flag comes from the same element as the times (arrival
     // where advertised, else departure, else pass).
     ...(t?.realtimeNoReport === true ? { noReport: true } : {}),
+    ...(typeof lateness === 'number' ? { latenessMins: lateness } : {}),
     platform: platformFrom(item.locationMetadata?.platform, item.temporalData?.status === 'AT_PLATFORM'),
     cancelled: item.temporalData?.displayAs === 'CANCELLED',
   };
@@ -191,6 +196,32 @@ function endpointName(pairs: RTTLocationPair[] | undefined): string {
 /** The first entry of a pair array — the train's true starting point. */
 function endpointStart(pairs: RTTLocationPair[] | undefined): string {
   return pairs?.[0]?.location.description ?? '';
+}
+
+// RTT `systemStatus` values -> our vocabulary. A value RTT adds later that we
+// don't know maps to the MILDEST impaired state, never to 'ok': an unrecognised
+// health signal must still raise the notice, not hide it.
+const CORE_STATE: Record<NonNullable<RTTSystemStatus['rttCore']>, LiveStatus['core']> = {
+  OK: 'ok',
+  REALTIME_DEGRADED: 'degraded',
+  SCHEDULE_ONLY: 'schedule-only',
+};
+const FEED_STATE: Record<NonNullable<RTTSystemStatus['realtimeNetworkRail']>, LiveStatus['networkRail']> = {
+  OK: 'ok',
+  REALTIME_DATA_LIMITED: 'limited',
+  REALTIME_DATA_NONE: 'none',
+};
+
+/** RTT's pipeline health (`systemStatus`, a top-level sibling of `service`)
+ *  -> our `liveStatus`. Each side defaults to OK when RTT omits it (the spec's
+ *  default); the whole field is absent when RTT sends no status at all. */
+function liveStatusFrom(status: RTTSystemStatus | undefined): { liveStatus: LiveStatus } | Record<string, never> {
+  if (!status) return {};
+  const core = status.rttCore ? (CORE_STATE[status.rttCore] ?? 'degraded') : 'ok';
+  const networkRail = status.realtimeNetworkRail
+    ? (FEED_STATE[status.realtimeNetworkRail] ?? 'limited')
+    : 'ok';
+  return { liveStatus: { core, networkRail } };
 }
 
 /**
@@ -225,5 +256,6 @@ export function mapServiceDetail(
     coaches: coachesFrom(coachesItem?.locationMetadata?.numberOfVehicles),
     cancelled: points.some((p) => p.cancelled),
     points,
+    ...liveStatusFrom(response.systemStatus),
   };
 }

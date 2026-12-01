@@ -7,7 +7,7 @@
 // next stop while the list still showed Winchester un-arrived.
 // @vitest-environment jsdom
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { initServiceDetail, nextStop, stopCard, trainPosition } from './service-client';
+import { initServiceDetail, liveStatusNotice, nextStop, statusChip, stopCard, trainPosition } from './service-client';
 import type { CallingPoint, ServiceDetail } from '../lib/types';
 
 /** 2026-08-20 HH:MM UTC, sliced verbatim style like the app's naive ISO. */
@@ -240,6 +240,76 @@ describe('earlier calling points disclosure', () => {
     expect(btn.textContent).toBe('Show earlier calling points');
     expect(wrap.hidden).toBe(true);
     expect(list.hidden).toBe(true);
+  });
+});
+
+describe('statusChip (ADR-0007: measured where the page is anchored)', () => {
+  // Salisbury 18:47 → Grateley 18:59 → Andover 19:06 → Basingstoke 19:31 in
+  // the 2026-12-01 shape: 36 late at the boarding station, a destination
+  // forecast that assumes most of it is recovered on the way.
+  function late(): ServiceDetail {
+    const d = service();
+    d.points[0] = point('Salisbury', 18, 47, { actualDeparture: ISO(18, 47) });
+    d.points[1] = point('Grateley', 18, 59, { expectedTime: ISO(19, 35) }); // +36 here
+    d.points[2] = point('Andover', 19, 6, { expectedTime: ISO(19, 40) }); // +34
+    d.points[3] = point('Basingstoke', 19, 31, { expectedTime: ISO(19, 35) }); // +4 at the destination
+    return d;
+  }
+
+  it('from the origin: the destination arrival lateness, labelled with its station', () => {
+    expect(statusChip(late(), 0)).toBe('<span class="chip delay">+4 min at Basingstoke</span>');
+  });
+
+  it('from a mid-run station: the lateness at THAT station, not the destination', () => {
+    expect(statusChip(late(), 1)).toBe('<span class="chip delay">+36 min at Grateley</span>');
+  });
+
+  it('keeps the recorded departure once the train has left the station (a fact, not a forecast)', () => {
+    const d = late();
+    d.points[1] = point('Grateley', 18, 59, { actualArrival: ISO(19, 33), actualDeparture: ISO(19, 35), expectedTime: ISO(19, 35) });
+    d.points[3] = point('Basingstoke', 19, 31, { expectedTime: ISO(19, 40) });
+    // Judged on the departure element (19:35 vs 18:59), not the arrival (19:33).
+    expect(statusChip(d, 1)).toBe('<span class="chip delay">+36 min at Grateley</span>');
+  });
+
+  it('is empty when on time at the station, even if the destination is forecast late', () => {
+    const d = late();
+    d.points[1] = point('Grateley', 18, 59);
+    expect(statusChip(d, 1)).toBe('');
+    expect(statusChip(d, 0)).toBe('<span class="chip delay">+4 min at Basingstoke</span>');
+  });
+
+  it('falls back to the destination for a cancelled boarding stop or an index past the end', () => {
+    const d = late();
+    d.points[1] = point('Grateley', 18, 59, { cancelled: true });
+    expect(statusChip(d, 1)).toBe('<span class="chip delay">+4 min at Basingstoke</span>');
+    expect(statusChip(late(), 9)).toBe('<span class="chip delay">+4 min at Basingstoke</span>');
+  });
+
+  it('stays Cancelled for a cancelled service', () => {
+    expect(statusChip({ ...late(), cancelled: true }, 1)).toBe('<span class="chip cancel">Cancelled</span>');
+  });
+});
+
+describe('liveStatusNotice', () => {
+  it('is silent for a healthy or unreported feed', () => {
+    expect(liveStatusNotice(service())).toBeNull();
+    expect(liveStatusNotice(service({ liveStatus: { core: 'ok', networkRail: 'ok' } }))).toBeNull();
+  });
+
+  it('explains each impaired state, the service\u2019s own first', () => {
+    expect(liveStatusNotice(service({ liveStatus: { core: 'schedule-only', networkRail: 'none' } }))).toBe(
+      'No live data for this service — showing scheduled times only.',
+    );
+    expect(liveStatusNotice(service({ liveStatus: { core: 'degraded', networkRail: 'none' } }))).toBe(
+      'Live data is degraded — expected times may be unreliable.',
+    );
+    expect(liveStatusNotice(service({ liveStatus: { core: 'ok', networkRail: 'none' } }))).toBe(
+      'Live data is unavailable — expected times may be unreliable.',
+    );
+    expect(liveStatusNotice(service({ liveStatus: { core: 'ok', networkRail: 'limited' } }))).toBe(
+      'Live data is limited — expected times may be unreliable.',
+    );
   });
 });
 
