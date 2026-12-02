@@ -35,8 +35,10 @@ Station names and CRS codes are factual data.
   verified live on RTT before shipping.
 - 2026-09-07 — initial import (upstream ~v1.10.x, 2,608 stations).
 
-Refresh at least after each upstream release; verify new CRS codes against the
-production Worker (`/board/<CRS>`) before commit.
+Refresh policy (ADR-0010): before EVERY site change, fetch upstream `main` and
+compare against the committed source; if it moved, refresh in the same push
+(verify new CRS codes against the production Worker `/board/<CRS>` first), and
+append a provenance line below. Unchanged → note the check, ship nothing.
 
 ## Regenerating
 
