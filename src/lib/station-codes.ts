@@ -4,6 +4,7 @@
 // resolved to their codes ("WAT") from the bundled stations.json — the same
 // data the search combobox fetches. Loaded once per page; modules call
 // loadStationCrs() (or onStationCrsReady) and re-render when it settles.
+import { stationsRev } from './stations-rev';
 
 export interface StationEntry {
   name: string;
@@ -19,10 +20,12 @@ function siteBase(): string {
   return (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 }
 
-/** Fetch (once) the bundled stations list from stations.json. */
+/** Fetch (once) the bundled stations list from stations.json.
+ *  ?v= is a build stamp (src/lib/stations-rev.ts) so a data refresh is picked
+ *  up on the next normal page load; default (revalidating) HTTP cache only. */
 export function loadStations(): Promise<StationEntry[]> {
   if (!stationsPromise) {
-    stationsPromise = fetch(`${siteBase()}/stations.json`, { cache: 'force-cache' })
+    stationsPromise = fetch(`${siteBase()}/stations.json?v=${stationsRev}`)
       .then((r) => (r.ok ? (r.json() as Promise<StationEntry[]>) : []))
       .then((list) => {
         stations = list.filter((s) => s?.name && s?.crs);

@@ -14,6 +14,7 @@
 
 import type { Station } from '../lib/station-search';
 import { searchStations } from '../lib/station-search';
+import { stationsRev } from '../lib/stations-rev';
 
 export interface ComboboxOptions {
   /** Custom choose behaviour. Default: navigate to /stations/<crs>. */
@@ -155,7 +156,12 @@ export function initCombobox(combo: HTMLElement, opts: ComboboxOptions = {}): vo
   function ensureLoaded(): Promise<Station[]> {
     if (data) return Promise.resolve(data);
     if (!loadPromise) {
-      loadPromise = fetch(`${siteBase()}/stations.json`, { cache: 'force-cache' })
+      // ?v= is a build stamp (src/lib/stations-rev.ts): a new deploy changes
+      // the URL, so returning visitors always fetch the current dataset.
+      // Plain default caching lets the browser revalidate; NEVER use
+      // cache:'force-cache' here — it serves a stale list forever after a
+      // data update (that is exactly how OKI went missing for cached users).
+      loadPromise = fetch(`${siteBase()}/stations.json?v=${stationsRev}`)
         .then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json() as Promise<Station[]>;
