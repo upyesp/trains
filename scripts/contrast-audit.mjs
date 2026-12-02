@@ -33,7 +33,7 @@ function report(title, rows) {
 
 const ink = '#0d1117', panel = '#151b23';
 const paper = '#f6f7f9', paper2 = '#eceef2', white = '#ffffff';
-const chalk = '#e6edf3', ash = '#94a3b8', slate = '#1b232e', mute = '#5a6573';
+const chalk = '#e6edf3', ash = '#b0bac5', slate = '#1b232e', mute = '#464f5a';  // mute tiers AAA per ADR-0009
 const amber = '#f0b429', redBright = '#ff7d80', ph = '#6b727c';
 
 // Chips now have transparent backgrounds, so text sits directly on --ink.
@@ -56,7 +56,7 @@ report('DARK BOARD  (text on --ink #0d1117)', [
 
 // Light-board tokens (light theme). White board; dark amber + deep red keep
 // delay/cancel AAA on white - bright amber/red are unusable there.
-const lb = '#ffffff', lbChip = '#f1f3f6', muteL = '#4b5563';
+const lb = '#ffffff', lbChip = '#f1f3f6', muteL = '#48525c';  // ADR-0009: AAA on white and chip
 const delayL = '#92400e', cancelL = '#9b1c1c';
 
 report('LIGHT BOARD  (light theme - text on --board-bg #ffffff / chip #f1f3f6)', [

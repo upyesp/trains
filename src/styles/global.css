@@ -28,7 +28,7 @@
   --line: #2a323d;
   --line-strong: #3a4452;
   --chalk: #e6edf3;   /* primary text on the dark board (>=7:1 AAA) */
-  --ash: #94a3b8;     /* secondary text on the dark board (>=7:1 AAA) */
+  --ash: #b0bac5;     /* secondary text on the dark board (>=7.2:1 AAA on every dark surface incl. --surface-2) */
   /* Fixed accents (page chrome + brand; the amber accent bar uses these too) */
   --amber: #f0b429;
   --red:   #e5484d;
@@ -38,7 +38,7 @@
   --paper: #f6f7f9;
   --paper-2: #eceef2;
   --slate: #1b232e;
-  --slate-mute: #5a6573;
+  --slate-mute: #464f5a;  /* >=7.1:1 AAA on paper, paper-2 and white (ADR-0009) */
   /* Type + shape */
   --radius: 14px;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -93,7 +93,7 @@
      white - bright amber/red are unusable on a light ground. */
   --board-bg: #ffffff;
   --board-fg: var(--slate);
-  --board-mute: #4b5563;            /* ~7.6:1 on white (AAA) */
+  --board-mute: #48525c;            /* >=7.1:1 on white AND chip #f1f3f6 (AAA, ADR-0009) */
   --board-line: #e2e6ec;
   --board-chip-bg: #f1f3f6;
   --board-chip-border: #d4d9e0;
@@ -776,6 +776,9 @@ footer.site { margin-top: 40px; color: var(--fg-mute); font-size: .8rem; }
 .back-wrap { margin-bottom: 14px; }
 .back-link {
   color: var(--fg-mute); text-decoration: none; font-size: .9rem; font-weight: 500;
+  /* WCAG 2.5.8 (ADR-0009): a standalone back-link needs a >=24px hit height.
+     Padding grows the target; negative margins keep the visual layout intact. */
+  display: inline-block; padding: 4px 8px; margin: -4px -8px;
 }
 .back-link:hover { color: var(--fg); }
 
@@ -912,6 +915,9 @@ h2.stops-title {
   text-underline-offset: 0.15em;
   text-decoration-thickness: from-font;
   color: var(--board-fg);
+  /* WCAG 2.5.8 (ADR-0009): grow the hit height to >=24px without shifting
+     the calling-points table layout. */
+  display: inline-block; padding: 3px 6px; margin: -3px -6px;
 }
 .stop-link:visited { color: var(--board-fg); }
 .stop-link:hover { color: var(--board-delay); }
