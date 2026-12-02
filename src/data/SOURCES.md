@@ -26,6 +26,18 @@ Station names and CRS codes are factual data.
 - `src/data/stations.json` — derived list imported at build time for SSG paths.
 - `public/stations.json` — identical copy, fetched by the station combobox at runtime.
 
+## Snapshot provenance
+
+- 2026-12-02 — refreshed from upstream v1.13.0 (`main` @ `c7e9e736`, 2026-11-09):
+  2,610 stations. Gained Balgray (BGY), Okehampton Interchange (OKI),
+  Bristol Brabazon (BBZ); lost Norton Bridge (NTB); ~700 station coordinates
+  corrected (upstream's 2026-09-12 offset fix). All three new CRS codes
+  verified live on RTT before shipping.
+- 2026-09-07 — initial import (upstream ~v1.10.x, 2,608 stations).
+
+Refresh at least after each upstream release; verify new CRS codes against the
+production Worker (`/board/<CRS>`) before commit.
+
 ## Regenerating
 
 After updating `stations-source.json`, regenerate the derived files:
